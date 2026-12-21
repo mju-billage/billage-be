@@ -17,6 +17,7 @@
 - **배포**: `develop` push → Actions `deploy-dev.yml`(bootJar→scp→restart). 헬스체크 실패 시 **이전 jar 자동 롤백**. 시크릿 `EC2_HOST/EC2_USER/EC2_SSH_KEY`.
 - **백업**: 매일 03:30 KST mysqldump→gzip(로컬 7일) + S3 `billage-db-backup-442908904609`(SSE-S3, 30일). S3 인증은 EC2 인스턴스 역할(서버에 키 없음). 복구 `deploy/restore-db.sh`.
 - **하드닝**: 앱·MySQL 외부 미노출(localhost 바인딩+보안그룹 22/80/443만), JVM Xmx384m·MySQL mem_limit 360m·performance_schema OFF, journald 200M 상한, 자가점검 cron(`healthcheck.sh`) 5분.
+- **접속 기록**: 시각·IP·사용자 ID·경로를 `/var/log/billage` 에 3개월(92일) 보관. 서버 설정은 `deploy/README.md` 의 "접속 기록".
 - **미완**: prod 환경, UptimeRobot 외부 알림 등록. (접근 제어는 auth 도메인 구현으로 해결 — `SecurityConfig` 가 `anyRequest().authenticated()`, 로그인·재발급 계열만 공개.)
 
 ## 개발 우선순위

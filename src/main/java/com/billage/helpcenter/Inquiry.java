@@ -15,7 +15,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 1:1 문의. 회원이 탈퇴하면 DB 의 {@code ON DELETE SET NULL} 로 작성자 연결만 끊기고 문의는 남는다.
+ * 1:1 문의. 회원이 탈퇴하면 {@code UserService#withdraw} 가 문의도 함께 지운다(개인정보 처리방침 제3조).
  * 답장은 앱이 아니라 받은 메일 주소로 보낸다.
  */
 @Entity

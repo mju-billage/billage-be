@@ -24,6 +24,8 @@ import com.billage.file.FileStorage;
 import com.billage.group.GroupService;
 import com.billage.group.GroupSpaceRepository;
 import com.billage.group.dto.GroupCreateRequest;
+import com.billage.helpcenter.Inquiry;
+import com.billage.helpcenter.InquiryRepository;
 import com.billage.membership.GroupMembershipRepository;
 import com.billage.membership.GroupMembershipService;
 import com.billage.membership.GroupRole;
@@ -68,6 +70,8 @@ class UserServiceTest extends IntegrationTest {
 	WithdrawalReasonRepository withdrawalReasonRepository;
 	@Autowired
 	SocialAccountRepository socialAccountRepository;
+	@Autowired
+	InquiryRepository inquiryRepository;
 
 	private Long userId;
 	private Long otherId;
@@ -357,6 +361,17 @@ class UserServiceTest extends IntegrationTest {
 		var membership = groupMembershipRepository.findByGroupIdAndUserId(groupId, targetUserId).orElseThrow();
 		membership.changeRole(GroupRole.OWNER);
 		groupMembershipRepository.save(membership);
+	}
+
+	@Test
+	void 탈퇴하면_내_문의만_내용과_이메일까지_지워진다() {
+		inquiryRepository.save(Inquiry.create(userId, "reply@example.com", "내 문의", "내용"));
+		inquiryRepository.save(Inquiry.create(otherId, "other@example.com", "남의 문의", "내용"));
+
+		userService.withdraw(userId, withdrawRequest(List.of()));
+
+		assertThat(userRepository.findById(userId)).isEmpty();
+		assertThat(inquiryRepository.findAll()).extracting(Inquiry::getTitle).containsExactly("남의 문의");
 	}
 
 	private WithdrawRequest withdrawRequest(List<OwnershipTransfer> transfers) {

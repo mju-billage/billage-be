@@ -132,6 +132,25 @@ sudo journalctl -u caddy -f
 sudo systemctl restart caddy
 ```
 
+## 접속 기록 (3개월 보관)
+
+통신비밀보호법에 따라 접속 시각·IP·사용자 ID·요청 경로를 `/var/log/billage/access.<날짜>.log` 에 남긴다(dev·prod 프로필).
+날짜별 파일이고 92일이 지나면 톰캣이 지운다. 쿼리 문자열·본문·토큰은 남기지 않는다.
+터널로 온 요청의 IP 는 `cfIp`, 이전 주소(Caddy)로 온 요청의 IP 는 `xff` 를 본다.
+로그인 요청 자체에는 사용자 ID 가 없다(인증 전) — 같은 IP 의 바로 뒤 요청으로 찾는다.
+
+앱은 `/var/log` 에 폴더를 만들 권한이 없으므로 **새 버전을 배포하기 전에** 서버에서 1회 설정한다. 폴더가 없으면 앱은 뜨지만 기록이 남지 않는다.
+서버의 `billage.service` 는 메모리 설정이 저장소 파일과 다르므로 덮어쓰지 말고 추가 설정 파일로 넣는다.
+
+```bash
+sudo mkdir -p /etc/systemd/system/billage.service.d
+printf '[Service]\nLogsDirectory=billage\nLogsDirectoryMode=0750\n' | sudo tee /etc/systemd/system/billage.service.d/access-log.conf
+sudo systemctl daemon-reload && sudo systemctl restart billage
+
+# 확인 (기록은 모아서 쓰므로 몇 초 늦게 보일 수 있다)
+sudo tail /var/log/billage/access.$(date +%F).log
+```
+
 ## DB 백업 / 복구 (운영)
 
 매일 03:30 KST 에 `billage` DB 를 `mysqldump` → gzip → `/var/backups/billage/` 저장, 7일 로컬 보관.
@@ -228,7 +247,7 @@ rclone check aws:billage-files-442908904609/dev minio:billage/dev   # 객체별 
 - **감지**: `healthcheck.sh`(5분)가 `/var/log/billage-health.log` 에 `disk=…% free=…G minio_data=…` 를 남기고, 사용 80% 이상 또는 여유 15GB 미만이면 `WARN`. `sudo grep WARN /var/log/billage-health.log | tail`.
 - **정리**: `cleanup-disk.sh`(매주 일 04:30 KST, 로그 `/var/log/billage-cleanup.log`). 급하면 `sudo /opt/billage/cleanup-disk.sh`.
 - **지워도 되는 것**: 7일 넘은 DB 백업, journald·Caddy·점검 로그, 태그 없는 Docker 이미지·빌드 캐시, apt 캐시, `/tmp/billage`.
-- **지우면 안 되는 것**: `/var/lib/billage/minio`(증빙 원본 — DB 행과 짝이라 파일만 지우면 이미지가 깨진다), Docker 볼륨 `billage_mysql-data`, 사용 중인 이미지, `/etc/billage/*.env`, 최근 7일 백업. `docker system prune -a --volumes` 는 쓰지 않는다.
+- **지우면 안 되는 것**: `/var/log/billage`(접속 기록, 3개월 보관 의무 — 기간이 지나면 앱이 지운다), `/var/lib/billage/minio`(증빙 원본 — DB 행과 짝이라 파일만 지우면 이미지가 깨진다), Docker 볼륨 `billage_mysql-data`, 사용 중인 이미지, `/etc/billage/*.env`, 최근 7일 백업. `docker system prune -a --volumes` 는 쓰지 않는다.
 - 25GiB 를 넘겨야 하면 쿼터를 올리기 전에 디스크를 늘리거나 파일을 외부 저장소로 옮기는 것을 먼저 검토한다.
 
 ```bash
