@@ -1,0 +1,19 @@
+name: Diagnose SSH Connection
+on:
+  push:
+    branches: [diagnostic/ssh-connectivity-20261221]
+permissions: {}
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check runner IP and time
+        run: |
+          date -u
+          curl -fsS --max-time 10 https://api.ipify.org || true
+          echo
+      - name: Check DNS
+        run: getent ahostsv4 access2.bluerack.org
+      - name: Check SSH TCP connectivity
+        run: nc -vz -w 10 access2.bluerack.org 31004
