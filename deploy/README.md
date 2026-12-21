@@ -1,10 +1,11 @@
 # Billage dev 서버 배포 가이드
 
-최소 사양(AWS 프리티어) 기준. 구조:
+> **현재(2026-12) 구조**: 학교 제공 BlueRack VM + Cloudflare Tunnel. 주소는 `https://billage.bluerack.org`.
+> 아래 1~2절의 EC2·보안그룹 안내는 이전 환경 기록이다. 외부 접속은 맨 아래 "외부 접속: Cloudflare Tunnel" 절을 본다.
 
 ```
-[RN Android 앱]  ──HTTPS──▶  Caddy(443) ──▶  Spring Boot(systemd, :8080) ──▶  MySQL(Docker, 127.0.0.1:3306)
-                              무료 인증서            EC2 t3.micro                       localhost only
+[RN Android 앱] ──HTTPS──▶ Cloudflare(billage.bluerack.org) ◀══Tunnel══ cloudflared ──▶ Spring Boot(systemd, 127.0.0.1:8080) ──▶ MySQL·MinIO(Docker, localhost only)
+                            인증서·DNS 는 BlueRack 운영진 계정        (VM 이 바깥으로 연결)
 ```
 
 - **호스팅**: EC2 t3.micro (프리티어 1년 무료)
@@ -254,12 +255,41 @@ journalctl --disk-usage
 ### 최소 모니터링
 
 - 서버 자가점검: `/opt/billage/healthcheck.sh`(cron 5분) — 앱/DB/MinIO/디스크/메모리 로깅, MySQL·MinIO 이상 시 재기동, 디스크 80% 이상·여유 15GB 미만 WARN.
-- **외부 알림(권장, 별도 작업)**: [UptimeRobot](https://uptimerobot.com) 무료 계정 → HTTP(s) 모니터로 `https://52-78-148-114.nip.io/actuator/health` 5분 감시 → 다운 시 이메일 알림. (서버 자체가 죽으면 내부 cron 은 못 알리므로 외부 감시가 필요)
+- **외부 알림(권장, 별도 작업)**: [UptimeRobot](https://uptimerobot.com) 무료 계정 → HTTP(s) 모니터로 `https://billage.bluerack.org/actuator/health` 5분 감시 → 다운 시 이메일 알림. (서버 자체가 죽으면 내부 cron 은 못 알리므로 외부 감시가 필요)
 
-## 도메인이 생기면
+## 외부 접속: Cloudflare Tunnel (2026-12 전환)
 
-`sudo nano /etc/caddy/caddy.env` 에서 `SITE_ADDRESS` 를 `dev-api.내도메인.com` 으로 바꾸고
-DNS A 레코드를 EC2 IP 로 지정 → `sudo systemctl restart caddy`. 인증서는 Caddy 가 자동 재발급.
+학교 정보인프라팀이 학교 공인 IP(`220.66.233.75`)로 서비스하는 것을 자제해 달라고 요청해, 공인 IP 의 80/443 인바운드 대신
+Cloudflare Tunnel 로 받는다. VM 의 `cloudflared` 가 Cloudflare 로 먼저 연결을 열어 두고, 요청은 그 연결로 들어온다.
+
+- **주소**: `https://billage.bluerack.org`. `bluerack.org` 는 BlueRack 운영진의 Cloudflare 계정에 있다 —
+  DNS·Tunnel 라우팅(Public Hostname → Origin `http://localhost:8080`) 변경은 운영진에게 요청한다.
+- **HTTPS**: Cloudflare 가 처리한다. Origin 은 같은 VM 의 앱이라 평문 HTTP 로 충분하다.
+  `X-Forwarded-Proto/Host` 를 앱이 존중하므로(`forward-headers-strategy: framework`) Swagger·파일 URL 이 새 주소로 만들어진다.
+- **토큰**: 운영진이 발급. `/etc/cloudflared/billage.env`(root 600)에 `TUNNEL_TOKEN=...` 한 줄. 채팅·저장소에 붙이지 않는다.
+- **한도(무료 플랜)**: 요청 본문 100MB(업로드 상한 10MB 라 여유), 응답 대기 100초.
+
+```bash
+# 설치 (Cloudflare 공식 apt 저장소)
+curl -fsSL https://pkg.cloudflare.com/cloudflare-public-v2.gpg | sudo tee /usr/share/keyrings/cloudflare-public-v2.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/cloudflare-public-v2.gpg] https://pkg.cloudflare.com/cloudflared any main" \
+  | sudo tee /etc/apt/sources.list.d/cloudflared.list
+sudo apt-get update && sudo apt-get install -y cloudflared
+sudo cp deploy/cloudflared-billage.service /etc/systemd/system/ && sudo systemctl daemon-reload
+
+# 토큰 배치 — 화면에 보이지 않게 입력받는다
+sudo install -d -m 700 /etc/cloudflared
+read -rsp "token: " T; echo
+printf "TUNNEL_TOKEN=%s\n" "$T" | sudo sh -c "umask 077; cat > /etc/cloudflared/billage.env"; unset T
+sudo systemctl enable --now cloudflared-billage
+
+# 상태 / 로그 ("Registered tunnel connection" 4개가 정상)
+systemctl status cloudflared-billage
+sudo journalctl -u cloudflared-billage -f
+```
+
+Caddy 와 `220-66-233-75.nip.io` 는 프론트가 새 주소로 옮길 때까지 함께 남겨 둔다. 옮긴 뒤에는 Caddy 를 끄면 되고,
+공인 IP 의 80/443 이 닫혀도 Tunnel 경로에는 영향이 없다. SSH(`access2.bluerack.org:31004`)와 배포 워크플로도 공인 IP 를 쓰지 않는다.
 
 ## 남은 이슈 (이후 별도 작업)
 

@@ -3,7 +3,7 @@
 ## 인프라
 
 - dev / prod 서버 분리 (개발 중엔 EC2 공용 dev 서버 1대). DB도 분리, 공유 금지.
-- Caddy = HTTPS + reverse proxy. Spring Boot는 systemd 실행.
+- 외부 접속은 **Cloudflare Tunnel**(2026-12, 학교 공인 IP 사용 자제 요청으로 전환). HTTPS 는 Cloudflare 가 처리하고 VM 의 `cloudflared` 가 앱(127.0.0.1:8080)으로 넘긴다. Spring Boot는 systemd 실행.
 - GitHub Actions: develop push → dev 배포 / release tag 또는 수동 → prod 배포.
 - 파일은 **서버 안의 MinIO**(S3 호환 API, 포크 `pgsty/silo` 고정 태그, `127.0.0.1:9000` 전용 — 외부 공개·Caddy 연결 금지). 앱 설정 `billage.file.storage=S3` + `S3_ENDPOINT/ACCESS_KEY/SECRET_KEY/BUCKET/REGION/PREFIX`. AWS SDK for S3 를 그대로 쓴다. 로컬 개발은 `LOCAL`(디스크). 구성·용량 정책은 `deploy/README.md` 의 "업로드 파일 MinIO"·"디스크 용량 정책". **파일 오프사이트 백업은 없다**(외부 저장소 미사용 결정, 런칭 전 재검토).
 - 초기에 RDS·ALB·Redis·Kafka 사용 안 함. 비밀값은 Git에 커밋 금지.
@@ -11,8 +11,9 @@
 
 ### dev 서버 구축 현황 (구현됨 — 상세·명령은 `deploy/README.md`)
 
-- **구조**: RN 앱 →HTTPS→ Caddy(443) →reverse_proxy→ Spring Boot(systemd, 127.0.0.1:8080) → MySQL 8.4(Docker, 127.0.0.1:3306). 단일 EC2 t3.micro(Ubuntu 24.04, RAM 1GB, 스왑 2G), ap-northeast-2.
-- **주소**: 탄력적 IP `52.78.148.114` 고정 → `https://52-78-148-114.nip.io` (Caddy 자동 Let's Encrypt). nip.io는 실도메인 생기면 `caddy.env`의 SITE_ADDRESS만 교체.
+- **구조**: RN 앱 →HTTPS→ Cloudflare ⇐Tunnel⇐ cloudflared → Spring Boot(systemd, 127.0.0.1:8080) → MySQL 8.4·MinIO(Docker, localhost). 학교 제공 **BlueRack VM**(2026-10 EC2 에서 이전, Ubuntu 26.04, vCPU 2 / RAM 8GB). SSH 는 `access2.bluerack.org:31004` 게이트웨이.
+- **주소**: `https://billage.bluerack.org`. 도메인·Tunnel 라우팅은 **BlueRack 운영진의 Cloudflare 계정**에 있어 변경은 운영진을 거친다. 런칭 뒤에도 이 주소를 계속 쓸 수 있는지는 확인이 필요하다.
+  이전 주소 `https://220-66-233-75.nip.io`(공인 IP + Caddy)는 프론트 전환 전까지만 유지한다.
 - **배포**: `develop` push → Actions `deploy-dev.yml`(bootJar→scp→restart). 헬스체크 실패 시 **이전 jar 자동 롤백**. 시크릿 `EC2_HOST/EC2_USER/EC2_SSH_KEY`.
 - **백업**: 매일 03:30 KST mysqldump→gzip(로컬 7일) + S3 `billage-db-backup-442908904609`(SSE-S3, 30일). S3 인증은 EC2 인스턴스 역할(서버에 키 없음). 복구 `deploy/restore-db.sh`.
 - **하드닝**: 앱·MySQL 외부 미노출(localhost 바인딩+보안그룹 22/80/443만), JVM Xmx384m·MySQL mem_limit 360m·performance_schema OFF, journald 200M 상한, 자가점검 cron(`healthcheck.sh`) 5분.
@@ -81,7 +82,7 @@ Figma 화면명세서 ver 0.25 전 캔버스를 텍스트로 추출해 노션 AP
 
 노션 명세: **🔎 OCR (영수증 인식)** (`3a5f756d-01c8-8152-877d-d635f6a88f10`). 2026-07-22 에 작성돼 `시작 전` 이던 것을 2026-09-20 에 구현했다.
 
-**2026-09-21 dev 배포 완료**(PR #40·#41). `https://52-78-148-114.nip.io` 에서 호출된다.
+**2026-09-21 dev 배포 완료**(PR #40·#41). 현재 `https://billage.bluerack.org` 에서 호출된다.
 서버 환경변수 3종(`BILLAGE_OCR_PROVIDER`/`INVOKE_URL`/`SECRET_KEY`)은 `/etc/billage/billage.env` 에 배치했다.
 
 - **제공자**: 네이버 클라우드 CLOVA OCR **범용 모델**(`.../general`)로 확정했다(2026-09-21).
