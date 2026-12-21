@@ -37,6 +37,13 @@ if [ -f /etc/billage/minio.env ] && [ -f /opt/billage/compose.minio.yaml ]; then
   fi
 fi
 
+# 2-2) Cloudflare Tunnel: 외부 요청의 유일한 입구라 죽으면 앱이 살아 있어도 바깥에선 접속이 안 된다.
+#      systemd 가 재시작하지만(Restart=on-failure) 토큰 만료·폐기는 재시작으로 안 풀리므로 기록해 둔다. 미설치면 건너뛴다.
+tstate=skip
+if systemctl cat cloudflared-billage >/dev/null 2>&1; then
+  tstate=$(systemctl is-active cloudflared-billage 2>/dev/null || true)
+fi
+
 # 3) 디스크 / 메모리
 disk=$(df -P / | awk 'NR==2{print $5}' | tr -d '%')
 # 여유 공간(GB)과 MinIO 데이터 크기. 목표는 여유 15GB 이상 유지.
@@ -45,12 +52,13 @@ minio_size=$(du -sh /var/lib/billage/minio 2>/dev/null | cut -f1)
 mem=$(free -m | awk '/^Mem:/{printf "%d/%dMB", $3, $2}')
 swap=$(free -m | awk '/^Swap:/{printf "%d/%dMB", $3, $2}')
 
-line="$(ts) app=$app mysql=$mstate minio=$nstate disk=${disk}% free=${free_gb}G minio_data=${minio_size:--} mem=$mem swap=$swap"
+line="$(ts) app=$app mysql=$mstate minio=$nstate tunnel=$tstate disk=${disk}% free=${free_gb}G minio_data=${minio_size:--} mem=$mem swap=$swap"
 echo "$line" >> "$LOG"
 
 # 4) 임계치 경고
 [ "$disk" -ge 80 ] && echo "$(ts) WARN 디스크 ${disk}% (>=80%)" >> "$LOG"
 [ "$free_gb" -lt 15 ] && echo "$(ts) WARN 디스크 여유 ${free_gb}GB (<15GB) — /opt/billage/cleanup-disk.sh 실행, MinIO 사용량 확인" >> "$LOG"
+[ "$tstate" != "skip" ] && [ "$tstate" != "active" ] && echo "$(ts) WARN cloudflared=$tstate — journalctl -u cloudflared-billage 확인(토큰 폐기 시 운영진에게 재발급 요청)" >> "$LOG"
 [ "$app" != "UP($code)" ] && echo "$(ts) WARN 앱 응답 이상: $app" >> "$LOG"
 
 exit 0

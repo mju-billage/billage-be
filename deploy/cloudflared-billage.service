@@ -1,0 +1,19 @@
+# Cloudflare Tunnel — 외부 요청이 학교 공인 IP 대신 이 연결로 들어온다(2026-12 전환).
+# 배치: /etc/systemd/system/cloudflared-billage.service
+# 토큰: /etc/cloudflared/billage.env 에 TUNNEL_TOKEN=... (root 600, 커밋 금지).
+#       BlueRack 운영진이 발급한다. 명령줄 인자로 넘기면 ps 에 보이므로 EnvironmentFile 로 읽는다.
+# 주소(billage.bluerack.org)와 Origin(http://localhost:8080) 연결은 운영진의 Cloudflare 계정에서 설정한다.
+[Unit]
+Description=Cloudflare Tunnel for Billage API (billage.bluerack.org)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+EnvironmentFile=/etc/cloudflared/billage.env
+ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel run
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
