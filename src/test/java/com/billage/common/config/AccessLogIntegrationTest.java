@@ -90,7 +90,8 @@ class AccessLogIntegrationTest extends IntegrationTest {
 
 	private List<String> readLines() throws IOException {
 		try (var files = Files.list(logDir)) {
-			Path file = files.findFirst().orElse(null);
+			Path file = files.filter(f -> f.getFileName().toString().matches("access\\.\\d{4}-\\d{2}-\\d{2}\\.log"))
+					.findFirst().orElse(null);
 			return file == null ? List.of() : Files.readAllLines(file);
 		}
 	}

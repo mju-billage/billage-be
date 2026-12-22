@@ -6,7 +6,8 @@ server:
       # 접속 기록(통신비밀보호법 3개월 보관, 개인정보 처리방침 제3조). 배포 환경에서만 켠다.
       enabled: false
       directory: ${BILLAGE_ACCESS_LOG_DIR:/var/log/billage}
-      prefix: access.
+      # 파일 이름 access.2026-12-22.log (날짜 형식 기본값 .yyyy-MM-dd 앞에 붙는다)
+      prefix: access
       suffix: .log
       # 날짜별 파일을 석 달(최장 92일) 두고 톰캣이 지운다.
       max-days: 92

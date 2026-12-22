@@ -40,6 +40,11 @@ for log in /var/log/billage-health.log /var/log/billage-backup.log /var/log/bill
   fi
 done
 
+# 접속 기록은 3개월 보관 의무가 끝나면 지운다. 평소에는 앱(톰캣)이 92일에 지우지만,
+# 그 기능이 없는 이전 버전으로 롤백돼 있어도 남지 않게 여기서 한 번 더 지운다.
+find /var/log/billage -maxdepth 1 -name 'access.*.log' -mtime +92 -print -delete 2>/dev/null \
+  | sed 's/^/  삭제(보관 기간 지난 접속 기록): /'
+
 # 4) 배포가 남긴 빌드 산출물(전송 중 임시 jar). 롤백용 billage.jar.prev 하나는 남긴다.
 rm -rf /tmp/billage
 find /opt/billage -maxdepth 1 -name '*.jar.*' ! -name 'billage.jar.prev' -mtime +7 -print -delete \
