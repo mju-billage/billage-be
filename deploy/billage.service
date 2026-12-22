@@ -27,5 +27,9 @@ NoNewPrivileges=true
 ProtectSystem=full
 ProtectHome=true
 
+# 접속 기록(3개월) 폴더 /var/log/billage 를 billage 소유로 만든다.
+LogsDirectory=billage
+LogsDirectoryMode=0750
+
 [Install]
 WantedBy=multi-user.target

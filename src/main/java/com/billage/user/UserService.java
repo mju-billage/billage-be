@@ -23,6 +23,7 @@ import com.billage.file.FileService;
 import com.billage.file.UploadedFile;
 import com.billage.group.GroupService;
 import com.billage.group.GroupSpaceRepository;
+import com.billage.helpcenter.InquiryRepository;
 import com.billage.membership.GroupInvitationRepository;
 import com.billage.membership.GroupMembership;
 import com.billage.membership.GroupMembershipRepository;
@@ -64,6 +65,7 @@ public class UserService {
 	private final EmailVerificationRepository emailVerificationRepository;
 	private final WithdrawalReasonRepository withdrawalReasonRepository;
 	private final NotificationService notificationService;
+	private final InquiryRepository inquiryRepository;
 
 	@Transactional(readOnly = true)
 	public MyProfileResponse getMyProfile(Long userId) {
@@ -193,7 +195,8 @@ public class UserService {
 		socialAccountRepository.deleteByUserId(userId);
 		emailVerificationRepository.deleteByEmail(email);
 		fileService.deleteProfileImage(userId);
-		// 아래 세 갱신은 영속성 컨텍스트를 비우므로(clearAutomatically) 사용자 삭제보다 먼저 끝낸다.
+		// 아래 네 쿼리는 영속성 컨텍스트를 비우므로(clearAutomatically) 사용자 삭제보다 먼저 끝낸다.
+		inquiryRepository.deleteByUserId(userId);
 		fileService.clearUploader(userId);
 		groupSpaceRepository.clearCreatedBy(userId);
 		groupInvitationRepository.clearCreatedBy(userId);
