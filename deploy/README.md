@@ -147,6 +147,10 @@ sudo mkdir -p /etc/systemd/system/billage.service.d
 printf '[Service]\nLogsDirectory=billage\nLogsDirectoryMode=0750\n' | sudo tee /etc/systemd/system/billage.service.d/access-log.conf
 sudo systemctl daemon-reload && sudo systemctl restart billage
 
+# 롤백돼 있어도 92일 지난 기록을 지우도록 정리 스크립트도 갱신한다(자동 배포는 jar 만 올린다).
+# 저장소의 deploy/cleanup-disk.sh 를 /tmp 로 복사한 뒤:
+sudo install -m 755 -o root -g root /tmp/cleanup-disk.sh /opt/billage/cleanup-disk.sh
+
 # 확인 (기록은 모아서 쓰므로 몇 초 늦게 보일 수 있다)
 sudo tail /var/log/billage/access.$(date +%F).log
 ```
